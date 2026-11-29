@@ -4,7 +4,12 @@ services:
     image: modbus-rtu-lab:latest
     container_name: modbus-rtu-lab
     ports:
-      - "8000:8000"
+      - "8000:8000"        # 网页
+      - "15020:15020"      # 本地 Modbus TCP 只读网关（FC03）
+    environment:
+      RTU_GATEWAY_HOST: "0.0.0.0"
+      RTU_GATEWAY_PORT: "15020"
+      RTU_GATEWAY_TIMEOUT: "0.6"
     restart: unless-stopped
     # 伪终端在容器内创建，不依赖宿主串口设备；只读镜像层不影响 /dev/pts
     tmpfs:

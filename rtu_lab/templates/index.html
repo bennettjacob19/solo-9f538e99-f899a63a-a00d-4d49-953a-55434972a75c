@@ -8,7 +8,7 @@
   :root {
     --bg: #0f141b; --panel: #171e28; --line: #26313f; --text: #dbe4ee;
     --muted: #8a98a8; --accent: #4ea1ff; --ok: #3ecf8e; --warn: #ffb648;
-    --bad: #ff6b6b; --chip: #1f2a38;
+    --bad: #ff6b6b; --chip: #1f2a38; --gw: #c792ea;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
@@ -19,27 +19,34 @@
   .badge { padding: 2px 10px; border-radius: 12px; background: var(--chip);
            border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
   .badge.on { color: var(--warn); border-color: var(--warn); }
-  main { display: grid; grid-template-columns: 430px 1fr; gap: 16px; padding: 16px 22px; }
+  .badge.run { color: var(--ok); border-color: var(--ok); }
+  main { display: grid; grid-template-columns: 460px 1fr; gap: 16px; padding: 16px 22px; }
   .panel { background: var(--panel); border: 1px solid var(--line);
            border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
   .panel h2 { font-size: 14px; margin: 0 0 12px; color: var(--accent); }
+  .panel.gw h2 { color: var(--gw); }
   label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
-  input[type=number], select {
+  input[type=number], input[type=text], select {
     width: 100%; background: #0d131b; color: var(--text);
     border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
   input.sm { width: 76px; }
+  input.xs { width: 58px; }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  th, td { border: 1px solid var(--line); padding: 5px 7px; text-align: left; }
+  th, td { border: 1px solid var(--line); padding: 5px 7px; text-align: left;
+           vertical-align: top; }
   th { color: var(--muted); font-weight: 600; background: #121a24; }
   .req-row input { background: #0d131b; color: var(--text); border: 1px solid var(--line);
                    border-radius: 5px; padding: 4px 6px; }
   button { background: var(--accent); color: #08111d; border: 0; border-radius: 6px;
            padding: 7px 14px; font-weight: 600; cursor: pointer; }
   button.ghost { background: var(--chip); color: var(--text); border: 1px solid var(--line); }
+  button.gwbtn { background: var(--gw); }
   button.danger { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
   button:disabled { opacity: .45; cursor: not-allowed; }
   .row-flex { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .reg-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px;
               max-height: 220px; overflow: auto; }
   .reg { background: var(--chip); border: 1px solid var(--line); border-radius: 5px;
@@ -50,6 +57,7 @@
   .reg.nonzero .v { color: var(--ok); }
   .status-ok { color: var(--ok); } .status-timeout, .status-exception, .status-bad_frame { color: var(--bad); }
   .status-skipped { color: var(--warn); }
+  .status-gateway { color: var(--gw); }
   .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px;
           word-break: break-all; }
   .note { color: var(--muted); font-size: 12px; margin: 6px 0; }
@@ -57,6 +65,7 @@
   .alert.bad { background: #3a1d22; border: 1px solid var(--bad); }
   .alert.warn { background: #3a2f17; border: 1px solid var(--warn); }
   .alert.good { background: #163026; border: 1px solid var(--ok); }
+  .alert.info { background: #1a2533; border: 1px solid var(--accent); }
   .kv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .kv .card { background: var(--chip); border: 1px solid var(--line);
               border-radius: 8px; padding: 8px 10px; }
@@ -65,6 +74,11 @@
   details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin: 8px 0; }
   .del { color: var(--bad); cursor: pointer; padding: 2px 8px; }
   .pos-marker { color: var(--warn); font-size: 11px; }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; }
+  .tag.batch { background: #1d3049; color: var(--accent); }
+  .tag.gw { background: #2e2340; color: var(--gw); }
+  .scroll { max-height: 340px; overflow: auto; }
+  .live { color: var(--ok); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -73,6 +87,7 @@
   <span class="badge">从站 1 · 9600 8N1 · 伪终端真实报文</span>
   <span class="badge" id="nrBadge">清零回执：正常</span>
   <span class="badge" id="clearBadge">表内状态：未清零</span>
+  <span class="badge" id="batchBadge">批次：空闲</span>
   <span style="flex:1"></span>
   <button class="ghost" id="btnRefresh">刷新表内状态</button>
   <button class="ghost" id="btnReset">重填读数（新批次）</button>
@@ -115,12 +130,52 @@
       </div>
       <div class="grid2">
         <div><label>应答超时（秒）</label><input type="number" id="timeout" min="0.1" step="0.1" value="0.6"></div>
+        <div><label>帧间延时（秒，演示用）</label><input type="number" id="frameDelay" min="0" max="1" step="0.05" value="0.2"></div>
       </div>
       <div class="row-flex" style="margin-top:12px">
         <button id="btnPlan">仅规划校验</button>
         <button id="btnRun">按可行方案实发</button>
       </div>
       <p class="note">无解时整批不发：不会触碰串口，也不会重置表内读数。</p>
+    </div>
+
+    <div class="panel gw">
+      <h2>4. 本地 Modbus TCP 只读入口（FC03）</h2>
+      <p class="note">地址 <b class="mono" id="gwAddr">—</b> ·
+        事务号原样回给发起连接 · 与原批共用同一伪终端串口。
+        网关流量不计入原批限额。</p>
+      <div class="kv" style="grid-template-columns:repeat(4,1fr)">
+        <div class="card"><b id="gwReq">—</b><span>TCP 请求</span></div>
+        <div class="card"><b id="gwOk">—</b><span>成功</span></div>
+        <div class="card"><b id="gwErr">—</b><span>失败</span></div>
+        <div class="card"><b id="gwPend">—</b><span>排队中</span></div>
+      </div>
+      <div class="grid2" style="margin-top:10px">
+        <div><label>事务号（留空则随机）</label><input type="text" id="gwTxId" placeholder="如 0x2345 / 9029"></div>
+        <div><label>帧间是否先排队由批次办理</label>
+          <label style="margin:6px 0 0"><input type="checkbox" id="gwHold" checked> 批次帧间优先办理</label></div>
+      </div>
+      <div class="grid4" style="margin-top:4px">
+        <div><label>连接A 起始</label><input type="number" id="gwAStart" min="0" max="63" value="4"></div>
+        <div><label>连接A 数量</label><input type="number" id="gwAQty" min="1" max="16" value="1"></div>
+        <div><label>连接B 起始</label><input type="number" id="gwBStart" min="0" max="63" value="14"></div>
+        <div><label>连接B 数量</label><input type="number" id="gwBQty" min="1" max="16" value="1"></div>
+      </div>
+      <label style="margin-top:8px"><input type="checkbox" id="gwWaitBatch" checked>
+        双连接读在批次运行时发起（等待批次进入运行态）</label>
+      <label><input type="checkbox" id="gwAutoPair" checked>
+        点击「实发」后自动发起双连接同事务号读</label>
+      <div class="row-flex" style="margin-top:10px">
+        <button class="gwbtn" id="btnGwRead">单连接读连接A</button>
+        <button class="gwbtn" id="btnGwPair">双连接同事务号读 A/B</button>
+      </div>
+      <p class="note" id="gwPairNote"></p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>连接</th><th>事务号</th><th>地址×数量</th><th>状态</th><th>实收值</th><th>TCP 应答 HEX</th></tr></thead>
+          <tbody id="gwBody"><tr><td colspan="6" class="note">尚未发起</td></tr></tbody>
+        </table>
+      </div>
     </div>
   </section>
 
@@ -129,12 +184,27 @@
     <div class="panel">
       <h2>执行汇总</h2>
       <div class="kv" id="summaryCards">
-        <div class="card"><b id="sFrames">—</b><span>实发请求帧</span></div>
-        <div class="card"><b id="sTx">—</b><span>发送字节</span></div>
-        <div class="card"><b id="sRx">—</b><span>接收字节</span></div>
-        <div class="card"><b id="sTotal">—</b><span>收发合计 / 上限</span></div>
+        <div class="card"><b id="sFrames">—</b><span>原批实发帧</span></div>
+        <div class="card"><b id="sTx">—</b><span>原批发送字节</span></div>
+        <div class="card"><b id="sRx">—</b><span>原批接收字节</span></div>
+        <div class="card"><b id="sTotal">—</b><span>原批合计 / 上限</span></div>
       </div>
       <p class="note" id="planNote"></p>
+      <p class="note" id="gwServedNote"></p>
+    </div>
+
+    <div class="panel">
+      <h2>串口发送顺序（原批 + 网关）</h2>
+      <p class="note">按串口实际发送先后排列：同一事务只会在上一帧应答或超时结束后出现。</p>
+      <div class="row-flex" style="margin-bottom:8px">
+        <button class="ghost" id="btnClearSerial">清空顺序记录</button>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>顺序</th><th>来源</th><th>对象</th><th>发送（RTU HEX）</th><th>接收（RTU HEX）</th><th>状态</th><th>耗时</th></tr></thead>
+          <tbody id="serialBody"><tr><td colspan="7" class="note">尚未收发</td></tr></tbody>
+        </table>
+      </div>
     </div>
 
     <div class="panel">
@@ -148,8 +218,8 @@
     <div class="panel">
       <h2>实际收发帧明细</h2>
       <table>
-        <thead><tr><th>帧#</th><th>类型</th><th>地址/数量</th><th>状态</th><th>发送（HEX）</th><th>接收（HEX）</th><th>字节</th></tr></thead>
-        <tbody id="frameBody"><tr><td colspan="7" class="note">尚未执行</td></tr></tbody>
+        <thead><tr><th>帧#</th><th>串口序</th><th>类型</th><th>地址/数量</th><th>状态</th><th>发送（HEX）</th><th>接收（HEX）</th><th>字节</th></tr></thead>
+        <tbody id="frameBody"><tr><td colspan="8" class="note">尚未执行</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -157,7 +227,9 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-let reqSeq = 0;
+let pollTimer = null;
+let autoPairPromise = null;
+let lastGwDemo = null;
 
 function addReq(start = "", qty = 1) {
   const body = $("reqBody");
@@ -199,6 +271,7 @@ function collectPayload() {
     max_frames: Number($("maxFrames").value),
     max_bytes: Number($("maxBytes").value),
     timeout: Number($("timeout").value),
+    inter_frame_delay: Number($("frameDelay").value),
     no_reply: $("noReply").checked,
   };
 }
@@ -236,8 +309,12 @@ $("noReply").onchange = async () => {
   await postJson("/api/meter/no_reply", { no_reply: $("noReply").checked });
   refreshMeter();
 };
-$("btnReset").onclick = async () => { await postJson("/api/meter/reset", {}); refreshMeter(); };
-$("btnRefresh").onclick = refreshMeter;
+$("btnReset").onclick = async () => {
+  const r = await postJson("/api/meter/reset", {});
+  if (!r.ok) showAlert("warn", esc(r.reason || "重置失败"));
+  refreshMeter();
+};
+$("btnRefresh").onclick = () => { refreshMeter(); refreshGateway(); refreshSerial(); };
 
 async function refreshMeter() {
   const m = await (await fetch("/api/meter")).json();
@@ -250,7 +327,115 @@ async function refreshMeter() {
   ).join("");
 }
 
+async function refreshGateway() {
+  const g = await (await fetch("/api/gateway")).json();
+  const addr = g.client_host ? `${g.client_host}:${g.client_port}` : `${g.host}:${g.port}`;
+  $("gwAddr").textContent = g.running ? addr : (g.error || "未启动");
+  $("gwReq").textContent = g.stats.requests;
+  $("gwOk").textContent = g.stats.ok;
+  $("gwErr").textContent = g.stats.errors;
+  $("gwPend").textContent = g.pending;
+}
+
+function renderSerial(serial) {
+  if (!serial || !serial.log.length) {
+    $("serialBody").innerHTML = `<tr><td colspan="7" class="note">尚未收发</td></tr>`;
+    return;
+  }
+  $("serialBody").innerHTML = serial.log.map((e) => {
+    const src = e.source === "gateway" ? `<span class="tag gw">网关</span>` : `<span class="tag batch">原批</span>`;
+    let obj;
+    if (e.source === "gateway") {
+      obj = `事务 ${e.meta.tx_id} · 读 ${e.meta.start}×${e.meta.qty} · 连接${e.meta.conn}`;
+    } else {
+      obj = `帧${e.meta.seq} · ` + (e.meta.kind === "clear" ? "FC06 清零" : `FC03 读 ${e.meta.start}×${e.meta.qty}`);
+    }
+    const st = { ok: "成功", timeout: "超时", partial: "不完整", bad_crc: "CRC 错" }[e.status] || e.status;
+    const cls = e.status === "ok" ? "status-ok" : "status-timeout";
+    return `<tr>
+      <td>${e.order}</td><td>${src}</td><td>${obj}</td>
+      <td class="mono">${esc(e.tx_hex || "—")}</td>
+      <td class="mono">${esc(e.rx_hex || "—")}</td>
+      <td class="${cls}">${st}</td><td>${e.elapsed_ms} ms</td></tr>`;
+  }).join("");
+}
+
+async function refreshSerial() {
+  const s = await (await fetch("/api/batch/status")).json();
+  renderSerial(s.serial);
+}
+
+function txIdValue() {
+  const raw = $("gwTxId").value.trim();
+  if (!raw) return null;
+  let v = raw.toLowerCase().startsWith("0x") ? parseInt(raw, 16) : parseInt(raw, 10);
+  return Number.isFinite(v) ? (v & 0xFFFF) : null;
+}
+
+function renderGwResults(results, txId, note) {
+  $("gwPairNote").textContent = note || "";
+  if (!results || results.some((r) => r === null)) {
+    $("gwBody").innerHTML = `<tr><td colspan="6" class="note">网关请求未完成</td></tr>`;
+    return;
+  }
+  $("gwBody").innerHTML = results.map((r) => {
+    const st = r.ok ? `<span class="status-ok">成功</span>`
+      : `<span class="status-timeout">${esc(r.error || "失败")}</span>`;
+    return `<tr>
+      <td>${esc(r.label || "—")}<br><span class="note">连接#${r.conn_id ?? "?"}${r.serial_order ? " · 串口序" + r.serial_order : ""}</span></td>
+      <td class="mono">${r.tx_id}${r.tx_id_echoed !== undefined ? `<br><span class="note">回显 ${r.tx_id_echoed}</span>` : ""}</td>
+      <td>${r.start} × ${r.qty}</td>
+      <td>${st}</td>
+      <td class="mono">${r.values ? "[" + r.values.join(", ") + "]" : "—"}</td>
+      <td class="mono">${esc(r.response_hex || "—")}</td></tr>`;
+  }).join("");
+}
+
+function runPair(opts) {
+  const txRaw = txIdValue();
+  const payload = {
+    tx_id: txRaw === null ? 0 : txRaw,
+    a: { start: Number($("gwAStart").value), qty: Number($("gwAQty").value), label: "连接A" },
+    b: { start: Number($("gwBStart").value), qty: Number($("gwBQty").value), label: "连接B" },
+    hold: $("gwHold").checked,
+    wait_for_batch: opts && opts.waitForBatch !== undefined ? opts.waitForBatch : $("gwWaitBatch").checked,
+  };
+  if (txRaw === null) delete payload.tx_id;
+  return postJson("/api/gateway/pair", payload).then((res) => {
+    if (!res.ok) {
+      $("gwPairNote").textContent = res.reason || "网关请求失败";
+      return res;
+    }
+    lastGwDemo = res;
+    renderGwResults(res.results, res.tx_id,
+      `事务号 ${res.tx_id}（两连接相同）` +
+      (res.batch_seen_running ? " · 批次运行中发起" : " · 批次未在运行") +
+      (payload.hold ? " · 先排队，由串口按帧间隙办理" : ""));
+    renderSerial(res.serial);
+    refreshGateway();
+    return res;
+  }).catch((e) => { $("gwPairNote").textContent = "网关请求异常：" + e; });
+}
+
+$("btnGwPair").onclick = () => runPair({});
+$("btnClearSerial").onclick = async () => {
+  const r = await postJson("/api/serial/clear", {});
+  renderSerial(r.serial);
+};
+$("btnGwRead").onclick = async () => {
+  const txRaw = txIdValue();
+  const body = {
+    start: Number($("gwAStart").value), qty: Number($("gwAQty").value),
+    label: "连接A",
+  };
+  if (txRaw !== null) body.tx_id = txRaw;
+  const r = await postJson("/api/gateway/read", body);
+  renderGwResults([{ ...r, conn_id: "—" }], r.tx_id, r.ok ? `单连接读，事务号 ${r.tx_id}` : (r.reason || r.error || ""));
+  refreshGateway(); refreshSerial();
+};
+
 function renderPlanNote(plan) {
+  if (!plan) { $("planNote").textContent = ""; return; }
   if (!plan.feasible) {
     const b = plan.best_effort || {};
     $("planNote").innerHTML = `无解：${esc(plan.reason)}` +
@@ -274,41 +459,23 @@ $("btnPlan").onclick = async () => {
   renderPlanNote(plan);
 };
 
-$("btnRun").onclick = async () => {
-  const payload = collectPayload();
-  const err = validatePayload(payload);
-  if (err) { showAlert("bad", err); return; }
-  $("btnRun").disabled = true;
-  try {
-    const res = await postJson("/api/batch/run", payload);
-    if (res.status === "error") {
-      showAlert("bad", esc(res.reason));
-      return;
-    }
-    if (res.status === "infeasible") {
-      showAlert("bad", "整批不发：" + esc(res.plan.reason));
-      renderPlanNote(res.plan);
-      return;
-    }
-    if (res.status === "clear_unconfirmed") {
-      showAlert("warn", "清零未确认：FC06 无回执，表内读数保留，后续读取已停发并标记。");
-    } else {
-      showAlert("good", "整批完成：所有帧在限额内实发并收到应答。");
-    }
-    renderResult(res);
-  } finally {
-    $("btnRun").disabled = false;
-    refreshMeter();
-  }
-};
+function setRunning(running) {
+  $("batchBadge").textContent = running ? "批次：运行中" : "批次：空闲";
+  $("batchBadge").classList.toggle("run", running);
+  $("btnRun").disabled = running;
+}
 
-function renderResult(res) {
+function renderResult(res, gatewayNote) {
   renderPlanNote(res.plan);
   const s = res.summary;
   $("sFrames").textContent = `${s.frames_sent}/${s.request_frame_count}`;
   $("sTx").textContent = s.tx_bytes;
   $("sRx").textContent = s.rx_bytes;
   $("sTotal").textContent = `${s.total_bytes}/${s.max_bytes}`;
+  $("gwServedNote").textContent =
+    `批次帧之间先办理网关读 ${s.gateway_served_between_frames} 条；` +
+    `原批限额/用量只计本批 ${s.frames_sent} 帧、${s.total_bytes} 字节，网关流量不计入。` +
+    (gatewayNote ? " " + gatewayNote : "");
 
   $("readingBody").innerHTML = res.readings.length
     ? res.readings.map((r) => `<tr>
@@ -325,6 +492,7 @@ function renderResult(res) {
                  bad_frame: "坏帧", skipped: "停发跳过" }[f.status] || f.status;
     return `<tr>
       <td>${f.seq}</td>
+      <td>${f.serial_order ?? "—"}</td>
       <td>${f.kind === "clear" ? "FC06 清零" : "FC03 读"}</td>
       <td>${addr}${cover}</td>
       <td class="status-${f.status}">${st}${f.detail ? "<br><span class='note'>" + esc(f.detail) + "</span>" : ""}</td>
@@ -333,7 +501,71 @@ function renderResult(res) {
       <td>${f.tx_bytes}/${f.rx_bytes}</td></tr>`;
   }).join("");
 }
+
+async function pollStatus() {
+  const st = await (await fetch("/api/batch/status")).json();
+  renderSerial(st.serial);
+  if (st.running) {
+    setRunning(true);
+    pollTimer = setTimeout(pollStatus, 150);
+    return;
+  }
+  setRunning(false);
+  pollTimer = null;
+  refreshGateway();
+  if (st.error) {
+    showAlert("bad", "批次异常：" + esc(st.error));
+    refreshMeter();
+    return;
+  }
+  const res = st.result;
+  if (res) {
+    if (res.status === "error") {
+      showAlert("bad", esc(res.reason));
+    } else if (res.status === "infeasible") {
+      showAlert("bad", "整批不发：" + esc(res.plan.reason));
+      renderPlanNote(res.plan);
+    } else if (res.status === "clear_unconfirmed") {
+      showAlert("warn", "清零未确认：FC06 无回执，表内读数保留，原批后续读取已停发；网关读仍照常实发。");
+      renderResult(res);
+    } else {
+      showAlert("good", "整批完成：所有原批帧在限额内实发并收到应答。");
+      renderResult(res);
+    }
+    refreshMeter();
+  }
+  // 自动双连接读可能在批次结束后才收尾，这里补一次最终串口顺序
+  if (autoPairPromise) {
+    const p = autoPairPromise;
+    autoPairPromise = null;
+    const pr = await p;
+    if (pr && pr.ok) refreshSerial();
+  }
+}
+
+$("btnRun").onclick = async () => {
+  const payload = collectPayload();
+  const err = validatePayload(payload);
+  if (err) { showAlert("bad", err); return; }
+  autoPairPromise = null;
+  const res = await postJson("/api/batch/run", payload);
+  if (res.status === "error") { showAlert("bad", esc(res.reason)); return; }
+  if (res.status === "infeasible") {
+    showAlert("bad", "整批不发：" + esc(res.plan.reason));
+    renderPlanNote(res.plan);
+    return;
+  }
+  if (res.status === "busy") { showAlert("warn", esc(res.reason)); return; }
+  setRunning(true);
+  showAlert("info", "批次已启动，运行期间可观察网关读插入原批帧之间。");
+  if ($("gwAutoPair").checked) {
+    autoPairPromise = runPair({ waitForBatch: true });
+  }
+  pollStatus();
+};
 refreshMeter();
+refreshGateway();
+refreshSerial();
 </script>
 </body>
 </html>
